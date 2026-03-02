@@ -1,5 +1,6 @@
 from deep_translator import GoogleTranslator
 import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape as xml_escape
 import os
 import sys
 
@@ -34,6 +35,33 @@ LANGUAGES = {
 }
 
 # ─────────────────────────────────────────
+
+def safe_text(text):
+    """
+    Make text safe for Android XML string resources:
+    - Escape XML special characters (&, <, >)
+    - Escape apostrophes (Android requirement)
+    - Strip whitespace that causes issues
+    """
+    if not text:
+        return ""
+    text = text.strip()
+    text = xml_escape(text)           # & → &amp;   < → &lt;   > → &gt;
+    text = text.replace("'", "\\'")   # Android requires escaped apostrophes
+    return text
+
+
+def safe_translate(text, translator, name):
+    """Translate text and return a safe, XML-compatible string."""
+    try:
+        translated = translator.translate(text)
+        if not translated:
+            return safe_text(text)
+        return safe_text(translated)
+    except Exception:
+        print(f"  Failed to translate key: {name}")
+        return safe_text(text)
+
 
 def translate_file():
     if not os.path.exists(SOURCE_FILE):
@@ -73,16 +101,12 @@ def translate_file():
 
             elif translatable == "false":
                 # ── Not translatable → copy as-is
-                translated = text
+                translated = safe_text(text)
 
             else:
                 # ── New key → translate it
-                try:
-                    translated = translator.translate(text)
-                    new_strings_count += 1
-                except Exception:
-                    print(f"  Failed to translate key: {name}")
-                    translated = text
+                translated = safe_translate(text, translator, name)
+                new_strings_count += 1
 
             new_string = ET.SubElement(new_root, "string", name=name)
             if translatable == "false":
